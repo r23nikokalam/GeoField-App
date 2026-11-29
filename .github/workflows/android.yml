@@ -1,6 +1,12 @@
 name: Android validation and Play readiness
 on:
   workflow_dispatch:
+    inputs:
+      publish_public_test_apk:
+        description: "Publish this debug APK as a public test download"
+        required: true
+        type: boolean
+        default: false
   push:
     branches: [ main, master, feature/secure-storage-2026-11 ]
   pull_request:
@@ -62,3 +68,29 @@ jobs:
           name: GeoField-secure-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+
+  publish_test_apk:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_public_test_apk }}
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download tested APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: GeoField-secure-debug-apk
+          path: release
+      - name: Publish public test download
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.0-test
+          name: GeoField Android Test Build v0.1.0
+          prerelease: true
+          make_latest: false
+          files: release/app-debug.apk
+          body: |
+            Public test build of GeoField – Geological Field Observation Notebook.
+            This is a DEBUG APK for testing only, not a signed Google Play production release.
+            Verify app behavior before using it for field work. Export and verify JSON backups before uninstalling or clearing app data.
