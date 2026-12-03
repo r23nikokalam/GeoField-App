@@ -29,6 +29,9 @@ var character_root: Node3D
 var anim_time := 0.0
 var start_z := 5.0
 var end_z := -135.0
+var checkpoint := Vector3(0, 0.1, 5.0)
+var best_score := 0
+var world_environment: WorldEnvironment
 
 func _ready() -> void:
     _setup_world()
@@ -44,6 +47,7 @@ func _setup_world() -> void:
     light.light_energy = 1.15
     add_child(light)
     var world := WorldEnvironment.new()
+    world_environment = world
     var env := Environment.new()
     env.background_mode = Environment.BG_SKY
     var sky := Sky.new()
@@ -275,7 +279,7 @@ func _make_limb_pivot(p: Vector3, color: Color, arm: bool) -> Node3D:
 func _create_camera() -> void:
     camera = Camera3D.new()
     camera.current = true
-    camera.fov = 70
+    camera.fov = 62
     add_child(camera)
     _update_camera(1.0)
 
@@ -283,7 +287,7 @@ func _update_camera(delta: float) -> void:
     if not is_instance_valid(player):
         return
     var target := player.global_position + Vector3(0,1.25,0)
-    var desired := target + Vector3(4.2,3.2,-7.0)
+    var desired := target + Vector3(0.0,3.0,-8.5)
     camera.global_position = camera.global_position.lerp(desired, clamp(delta * 4.0, 0.0, 1.0))
     camera.look_at(target, Vector3.UP)
 
@@ -294,22 +298,23 @@ func _create_ui() -> void:
     hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
     layer.add_child(hud)
     score_text = Label.new()
-    score_text.position = Vector2(22,12)
+    score_text.position = Vector2(24,16)
+    score_text.add_theme_font_size_override("font_size",30)
     score_text.add_theme_font_size_override("font_size",26)
     score_text.add_theme_color_override("font_color", Color(1.0,0.9,0.35))
     hud.add_child(score_text)
     message = Label.new()
-    message.position = Vector2(250,48)
+    message.position = Vector2(250,52)
     message.size = Vector2(460,34)
     message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     message.add_theme_font_size_override("font_size",20)
     message.add_theme_color_override("font_color", Color.WHITE)
     hud.add_child(message)
-    _make_control_button("◀", Vector2(24,410), Vector2(92,78), Vector2(-1,0))
-    _make_control_button("▶", Vector2(218,410), Vector2(92,78), Vector2(1,0))
-    _make_control_button("▲", Vector2(121,326), Vector2(92,78), Vector2(0,1))
-    _make_control_button("▼", Vector2(121,494), Vector2(92,42), Vector2(0,-1))
-    var jump_btn := _make_ui_button("JUMP", Vector2(812,405), Vector2(126,92))
+    _make_control_button("◀", Vector2(28,414), Vector2(82,76), Vector2(-1,0))
+    _make_control_button("▶", Vector2(204,414), Vector2(82,76), Vector2(1,0))
+    _make_control_button("▲", Vector2(116,330), Vector2(82,76), Vector2(0,1))
+    _make_control_button("▼", Vector2(116,498), Vector2(82,38), Vector2(0,-1))
+    var jump_btn := _make_ui_button("JUMP", Vector2(804,414), Vector2(132,92))
     jump_btn.button_down.connect(func(): jump_requested = true)
     var pause_btn := _make_ui_button("Ⅱ", Vector2(870,14), Vector2(70,58))
     pause_btn.pressed.connect(_show_pause_menu)
@@ -431,8 +436,10 @@ func _start_game() -> void:
     player.position = Vector3(0,0.1,start_z)
     player.velocity = Vector3.ZERO
     score = 0
+    player.position = checkpoint
     score_text.text = "★ 000"
-    message.text = "Collect coins and glowing crystals. Reach the golden gate!"
+    checkpoint = Vector3(0,0.1,start_z)
+    message.text = "Collect coins and crystals. Reach the golden gate!"
     game_started = true
     menu_panel.visible = false
     hud.visible = true
@@ -475,10 +482,10 @@ func _physics_process(delta: float) -> void:
     # Hard safety limits: the hero can never fall outside the playable world.
     player.position.x = clamp(player.position.x, -11.8, 11.8)
     player.position.z = clamp(player.position.z, end_z - 2.0, start_z + 1.0)
-    if player.position.y < -2.0:
-        player.position.y = 0.15
+    if player.position.y < -0.5 or abs(player.position.x) > 11.8 or player.position.z > start_z + 1.0 or player.position.z < end_z - 2.0:
+        player.global_position = checkpoint
         player.velocity = Vector3.ZERO
-        message.text = "SAFE RETURN!"
+        message.text = "SAFE RETURN! Back on the path."
     if axis.length() > 0.1:
         player.rotation.y = lerp_angle(player.rotation.y, atan2(axis.x, axis.y), delta * 8.0)
     anim_time += delta * (8.0 if axis.length() > 0.1 else 2.0)
@@ -489,6 +496,13 @@ func _physics_process(delta: float) -> void:
         right_leg.rotation.x = sin(anim_time) * 0.45 * min(axis.length(),1.0)
     _update_camera(delta)
     if player.position.z <= end_z + 1.0:
-        message.text = "LEVEL COMPLETE! Choose another world from the menu."
+        best_score = max(best_score, score)
         game_started = false
-        _show_pause_menu()
+        get_tree().paused = true
+        menu_panel.visible = true
+        _clear_menu()
+        _menu_label("LEVEL COMPLETE!",55,30)
+        _menu_label("Your score: %03d   Best: %03d" % [score,best_score],112,20)
+        _menu_button("PLAY THIS WORLD AGAIN",190,Callable(self,"_restart_level"))
+        _menu_button("CHOOSE ANOTHER WORLD",255,Callable(self,"_show_main_menu"))
+        _menu_button("CONTINUE LATER",320,Callable(self,"_resume_game"))
