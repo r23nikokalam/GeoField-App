@@ -57,6 +57,7 @@ jobs:
           export/android/java_sdk_path = "$JAVA_HOME"
           EOF
           godot --headless --path MagicJungle --editor --quit --verbose
+          godot --headless --path MagicJungle --script res://tools/inspect_character_assets.gd
           godot --headless --path MagicJungle --export-debug "Android" build/MagicJungle.apk --verbose
           test -s MagicJungle/build/MagicJungle.apk
       - uses: actions/upload-artifact@v4
