@@ -13,20 +13,60 @@ func _run_smoke_test() -> void:
     root.add_child(game)
     await process_frame
     await process_frame
+
     var active_camera: Camera3D = game.get("camera") as Camera3D
     if active_camera == null or not active_camera.current:
         printerr("SMOKE TEST FAILED: no active gameplay camera")
         quit(1)
         return
+
     var menu: Control = game.get("menu_panel") as Control
     if menu == null or not menu.visible:
         printerr("SMOKE TEST FAILED: main menu is not visible on startup")
         quit(1)
         return
+
     var hud: Control = game.get("hud") as Control
     if hud == null or hud.visible:
-        printerr("SMOKE TEST FAILED: gameplay HUD initial visibility is incorrect")
+        printerr("SMOKE TEST FAILED: gameplay HUD should be hidden before starting")
         quit(1)
         return
-    print("SMOKE TEST PASSED: main scene, active camera, main menu and initial HUD state are valid")
+
+    # Exercise the actual menu-to-game transition, not just initial scene loading.
+    game.call("_start_game")
+    await process_frame
+    if not bool(game.get("game_started")) or not hud.visible or menu.visible:
+        printerr("SMOKE TEST FAILED: gameplay HUD did not become visible after starting")
+        quit(1)
+        return
+
+    var required_controls := [
+        "MovementPad/LEFT",
+        "MovementPad/RIGHT",
+        "MovementPad/FORWARD",
+        "MovementPad/BACK",
+        "JumpButton",
+        "PauseButton"
+    ]
+    for control_path in required_controls:
+        if hud.get_node_or_null(control_path) == null:
+            printerr("SMOKE TEST FAILED: missing gameplay control: " + control_path)
+            quit(1)
+            return
+
+    # Verify the pause menu can be opened and resumed without losing the HUD.
+    game.call("_show_pause_menu")
+    await process_frame
+    if not get_root().get_tree().paused or not menu.visible:
+        printerr("SMOKE TEST FAILED: pause menu did not open")
+        quit(1)
+        return
+    game.call("_resume_game")
+    await process_frame
+    if get_root().get_tree().paused or not hud.visible or menu.visible:
+        printerr("SMOKE TEST FAILED: resume did not restore gameplay HUD")
+        quit(1)
+        return
+
+    print("SMOKE TEST PASSED: startup menu, gameplay transition, all six touch controls, pause and resume")
     quit(0)
