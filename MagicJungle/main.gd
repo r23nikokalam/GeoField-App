@@ -1,176 +1,440 @@
 extends Node3D
 
+# Magic Jungle Adventure - upgraded procedural prototype
+# All characters, scenery and controls are generated locally; no external assets required.
+
 var player: CharacterBody3D
+var camera: Camera3D
 var score := 0
-var move := Vector2.ZERO
-var jump := false
+var move_axis := Vector2.ZERO
+var jump_requested := false
+var game_started := false
+var selected_character := 0
+var selected_level := 0
+var character_names := ["MIMO - MONKEY", "FOXY - FOX", "BOBO - BEAR"]
+var level_names := ["MAGIC FOREST", "CRYSTAL VALLEY", "SUNSET JUNGLE"]
+var character_colors := [Color(0.55, 0.29, 0.13), Color(0.95, 0.36, 0.08), Color(0.55, 0.36, 0.22)]
+var level_ground := [Color(0.20, 0.48, 0.22), Color(0.20, 0.43, 0.52), Color(0.55, 0.36, 0.18)]
 var score_text: Label
 var message: Label
+var menu_panel: Panel
+var hud: Control
+var left_arm: Node3D
+var right_arm: Node3D
+var left_leg: Node3D
+var right_leg: Node3D
+var character_root: Node3D
+var anim_time := 0.0
+var start_z := 5.0
+var end_z := -135.0
 
 func _ready() -> void:
+    _setup_world()
+    _build_level()
+    _create_player()
+    _create_camera()
+    _create_ui()
+    _show_main_menu()
+
+func _setup_world() -> void:
     var light := DirectionalLight3D.new()
-    light.rotation_degrees = Vector3(-50, -30, 0)
+    light.rotation_degrees = Vector3(-48, -28, 0)
+    light.light_energy = 1.15
     add_child(light)
     var world := WorldEnvironment.new()
     var env := Environment.new()
     env.background_mode = Environment.BG_SKY
+    var sky := Sky.new()
+    var sky_mat := ProceduralSkyMaterial.new()
+    sky_mat.sky_top_color = Color(0.12, 0.38, 0.60)
+    sky_mat.sky_horizon_color = Color(0.72, 0.84, 0.88)
+    sky_mat.ground_bottom_color = Color(0.12, 0.18, 0.12)
+    sky_mat.ground_horizon_color = Color(0.42, 0.50, 0.38)
+    sky.sky_material = sky_mat
+    env.sky = sky
+    env.background_mode = Environment.BG_SKY
     env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-    env.ambient_light_color = Color(0.7, 0.85, 0.8)
-    env.ambient_light_energy = 0.9
+    env.ambient_light_color = Color(0.72, 0.82, 0.76)
+    env.ambient_light_energy = 0.8
+    env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
     world.environment = env
     add_child(world)
-    _box(Vector3(0,-0.4,-25), Vector3(22,0.8,100), Color(0.18,0.46,0.2), true)
-    for i in range(28):
-        var side := -1.0 if i % 2 == 0 else 1.0
-        _tree(Vector3(side * 5.5, 0, 3.0 - i * 2.4))
-    for i in range(18):
-        _pickup(Vector3(sin(i * 0.6) * 1.8, 1.0, -4.0 - i * 3.0), false)
-    for i in range(4):
-        _pickup(Vector3(-2.8 if i % 2 == 0 else 2.8, 1.0, -16.0 - i * 12.0), true)
-    _hero()
-    _ui()
 
-func _mat(c: Color) -> StandardMaterial3D:
+func _mat(c: Color, rough := 0.85, emission := 0.0) -> StandardMaterial3D:
     var m := StandardMaterial3D.new()
     m.albedo_color = c
-    m.roughness = 0.8
+    m.roughness = rough
+    if emission > 0.0:
+        m.emission_enabled = true
+        m.emission = c
+        m.emission_energy_multiplier = emission
     return m
 
-func _box(p: Vector3, size: Vector3, c: Color, solid: bool) -> void:
-    var parent: Node3D = StaticBody3D.new() if solid else Node3D.new()
-    parent.position = p
+func _add_box(parent: Node3D, p: Vector3, size: Vector3, material: Material, collision := false) -> Node3D:
+    var body: Node3D = StaticBody3D.new() if collision else Node3D.new()
+    body.position = p
     var mesh := MeshInstance3D.new()
-    var b := BoxMesh.new()
-    b.size = size
-    mesh.mesh = b
-    mesh.material_override = _mat(c)
-    parent.add_child(mesh)
-    if solid:
+    var box := BoxMesh.new()
+    box.size = size
+    mesh.mesh = box
+    mesh.material_override = material
+    body.add_child(mesh)
+    if collision:
         var col := CollisionShape3D.new()
         var shape := BoxShape3D.new()
         shape.size = size
         col.shape = shape
-        parent.add_child(col)
-    add_child(parent)
+        body.add_child(col)
+    parent.add_child(body)
+    return body
 
-func _tree(p: Vector3) -> void:
+func _build_level() -> void:
+    var ground_color: Color = level_ground[selected_level]
+    _add_box(self, Vector3(0, -0.55, -64), Vector3(30, 1.1, 155), _mat(ground_color), true)
+    # A clearly visible winding path guides the player through the level.
+    _add_box(self, Vector3(0, 0.015, -64), Vector3(8.5, 0.04, 150), _mat(Color(0.64, 0.55, 0.34)), false)
+    # Soft boundary rails prevent accidental falls without blocking the view.
+    for side in [-1.0, 1.0]:
+        _add_box(self, Vector3(side * 13.5, 0.45, -64), Vector3(0.45, 1.8, 150), _mat(Color(0.20, 0.32, 0.18)), true)
+    for i in range(48):
+        var z := 8.0 - float(i) * 3.0
+        var side := -1.0 if i % 2 == 0 else 1.0
+        _make_tree(Vector3(side * (6.0 + float(i % 3) * 1.0), 0, z), i)
+        if i % 3 == 0:
+            _make_tree(Vector3(-side * 9.0, 0, z - 1.5), i + 3)
+    # Rocks, flowers and glowing mushrooms add visual detail.
+    for i in range(24):
+        var x := sin(float(i) * 2.2) * 4.7
+        var z := -8.0 - float(i) * 5.2
+        _make_decoration(Vector3(x, 0, z), i)
+    for i in range(36):
+        var x := sin(float(i) * 1.7) * 2.5
+        _make_pickup(Vector3(x, 1.0, -5.0 - float(i) * 3.4), i % 6 == 0)
+    # A large finish arch gives the level a clear destination.
+    _make_finish_arch(Vector3(0, 0, end_z))
+
+func _make_tree(p: Vector3, seed: int) -> void:
     var trunk := MeshInstance3D.new()
-    var tm := CylinderMesh.new()
-    tm.top_radius = 0.22
-    tm.bottom_radius = 0.38
-    tm.height = 3.0
-    trunk.mesh = tm
-    trunk.position = p + Vector3(0,1.5,0)
-    trunk.material_override = _mat(Color(0.34,0.2,0.11))
+    var cyl := CylinderMesh.new()
+    cyl.top_radius = 0.22
+    cyl.bottom_radius = 0.42
+    cyl.height = 3.4
+    trunk.mesh = cyl
+    trunk.position = p + Vector3(0, 1.7, 0)
+    trunk.material_override = _mat(Color(0.30, 0.17, 0.09))
     add_child(trunk)
+    var shades := [Color(0.08,0.30,0.13), Color(0.12,0.42,0.17), Color(0.22,0.52,0.20)]
     for j in range(3):
         var crown := MeshInstance3D.new()
-        var s := SphereMesh.new()
-        s.radius = 1.45 - j * 0.16
-        s.height = 2.4
-        crown.mesh = s
-        crown.position = p + Vector3(0,3.0+j*0.5,0)
-        crown.material_override = _mat([Color(0.08,0.34,0.15),Color(0.12,0.48,0.19),Color(0.22,0.58,0.24)][j])
+        var sphere := SphereMesh.new()
+        sphere.radius = 1.45 - float(j) * 0.13
+        sphere.height = 2.5
+        crown.mesh = sphere
+        crown.position = p + Vector3(0, 3.0 + float(j) * 0.62, 0)
+        crown.material_override = _mat(shades[(seed + j) % shades.size()])
         add_child(crown)
 
-func _pickup(p: Vector3, magic: bool) -> void:
-    var a := Area3D.new()
-    a.position = p
-    a.set_meta("magic", magic)
+func _make_decoration(p: Vector3, seed: int) -> void:
+    var rock := MeshInstance3D.new()
+    var mesh := SphereMesh.new()
+    mesh.radius = 0.55
+    mesh.height = 0.75
+    rock.mesh = mesh
+    rock.position = p + Vector3(0, 0.22, 0)
+    rock.scale = Vector3(1.2, 0.65, 0.85)
+    rock.material_override = _mat(Color(0.34,0.37,0.31))
+    add_child(rock)
+    if seed % 2 == 0:
+        var glow := MeshInstance3D.new()
+        var ball := SphereMesh.new()
+        ball.radius = 0.20
+        glow.mesh = ball
+        glow.position = p + Vector3(0, 0.55, 0)
+        glow.material_override = _mat(Color(0.3,0.95,0.8), 0.3, 1.5)
+        add_child(glow)
+
+func _make_pickup(p: Vector3, magic: bool) -> void:
+    var area := Area3D.new()
+    area.position = p
+    area.set_meta("magic", magic)
     var mesh := MeshInstance3D.new()
     if magic:
         var prism := PrismMesh.new()
-        prism.size = Vector3(0.8,1.5,0.8)
+        prism.size = Vector3(0.75, 1.2, 0.75)
         mesh.mesh = prism
-        mesh.material_override = _mat(Color(0.15,0.9,1.0))
+        mesh.material_override = _mat(Color(0.20,0.9,1.0), 0.25, 1.6)
     else:
         var coin := CylinderMesh.new()
-        coin.top_radius = 0.3
-        coin.bottom_radius = 0.3
-        coin.height = 0.1
+        coin.top_radius = 0.34
+        coin.bottom_radius = 0.34
+        coin.height = 0.12
         mesh.mesh = coin
         mesh.rotation_degrees.x = 90
-        mesh.material_override = _mat(Color(1.0,0.72,0.08))
-    a.add_child(mesh)
+        mesh.material_override = _mat(Color(1.0,0.72,0.08), 0.3, 0.25)
+    area.add_child(mesh)
     var col := CollisionShape3D.new()
     var shape := SphereShape3D.new()
-    shape.radius = 0.7
+    shape.radius = 0.8
     col.shape = shape
-    a.add_child(col)
-    a.body_entered.connect(_collect.bind(a))
-    add_child(a)
+    area.add_child(col)
+    area.body_entered.connect(_collect.bind(area))
+    add_child(area)
 
-func _hero() -> void:
+func _make_finish_arch(p: Vector3) -> void:
+    var gold := _mat(Color(0.95,0.68,0.12), 0.35, 0.4)
+    _add_box(self, p + Vector3(-4.2,2.4,0), Vector3(0.65,4.8,0.7), gold)
+    _add_box(self, p + Vector3(4.2,2.4,0), Vector3(0.65,4.8,0.7), gold)
+    _add_box(self, p + Vector3(0,4.7,0), Vector3(9.0,0.65,0.8), gold)
+    var label := Label3D.new()
+    label.text = "LEVEL COMPLETE!"
+    label.position = p + Vector3(0,5.6,0)
+    label.font_size = 48
+    label.modulate = Color(1.0,0.92,0.42)
+    add_child(label)
+
+func _create_player() -> void:
     player = CharacterBody3D.new()
-    player.position = Vector3(0,0.1,5)
+    player.name = "Player"
+    player.position = Vector3(0, 0.1, start_z)
     add_child(player)
     var col := CollisionShape3D.new()
-    var cap := CapsuleShape3D.new()
-    cap.radius = 0.42
-    cap.height = 1.7
-    col.shape = cap
-    col.position.y = 0.85
+    var capsule := CapsuleShape3D.new()
+    capsule.radius = 0.48
+    capsule.height = 2.0
+    col.shape = capsule
+    col.position.y = 1.0
     player.add_child(col)
-    _ball(player,Vector3(0,0.8,0),Vector3(0.55,0.7,0.45),Color(0.96,0.36,0.08))
-    _ball(player,Vector3(0,1.6,-0.1),Vector3(0.52,0.5,0.48),Color(0.96,0.36,0.08))
-    _ball(player,Vector3(0,1.45,-0.5),Vector3(0.3,0.18,0.2),Color(1.0,0.84,0.62))
+    character_root = Node3D.new()
+    player.add_child(character_root)
+    _build_character_model()
+
+func _add_sphere(parent: Node3D, p: Vector3, scale_value: Vector3, color: Color) -> MeshInstance3D:
+    var node := MeshInstance3D.new()
+    var sphere := SphereMesh.new()
+    sphere.radius = 0.5
+    sphere.height = 1.0
+    node.mesh = sphere
+    node.position = p
+    node.scale = scale_value
+    node.material_override = _mat(color)
+    parent.add_child(node)
+    return node
+
+func _build_character_model() -> void:
+    for child in character_root.get_children():
+        child.queue_free()
+    var base: Color = character_colors[selected_character]
+    var cream := Color(1.0,0.82,0.62)
+    var dark := base.darkened(0.35)
+    _add_sphere(character_root, Vector3(0,1.05,0), Vector3(0.78,0.95,0.55), base)
+    _add_sphere(character_root, Vector3(0,1.95,-0.04), Vector3(0.82,0.78,0.72), base)
+    _add_sphere(character_root, Vector3(0,1.72,-0.43), Vector3(0.48,0.34,0.18), cream)
+    # Eyes, pupils and nose face the direction of travel (-Z).
     for side in [-1.0,1.0]:
-        _ball(player,Vector3(side*0.3,2.0,-0.1),Vector3(0.15,0.32,0.13),Color(0.96,0.36,0.08))
-    var camera := Camera3D.new()
-    camera.position = Vector3(0,4.2,9)
-    camera.rotation_degrees = Vector3(-20,0,0)
+        _add_sphere(character_root, Vector3(side*0.22,2.05,-0.64), Vector3(0.17,0.21,0.10), Color.WHITE)
+        _add_sphere(character_root, Vector3(side*0.22,2.04,-0.73), Vector3(0.075,0.11,0.05), Color(0.06,0.05,0.04))
+        _add_sphere(character_root, Vector3(side*0.43,1.98,-0.06), Vector3(0.22,0.24,0.18), cream if selected_character == 0 else base)
+    _add_sphere(character_root, Vector3(0,1.82,-0.61), Vector3(0.13,0.10,0.10), dark)
+    # Ears distinguish the three selectable heroes.
+    if selected_character == 1:
+        for side in [-1.0,1.0]:
+            _add_sphere(character_root, Vector3(side*0.28,2.48,-0.02), Vector3(0.22,0.48,0.16), base)
+            _add_sphere(character_root, Vector3(side*0.28,2.49,-0.12), Vector3(0.10,0.27,0.08), Color(1.0,0.62,0.52))
+    else:
+        for side in [-1.0,1.0]:
+            _add_sphere(character_root, Vector3(side*0.48,2.18,-0.02), Vector3(0.26,0.27,0.16), dark)
+    # Animated limbs use pivots at the shoulders and hips.
+    left_arm = _make_limb_pivot(Vector3(-0.48,1.45,0), base, true)
+    right_arm = _make_limb_pivot(Vector3(0.48,1.45,0), base, true)
+    left_leg = _make_limb_pivot(Vector3(-0.25,0.62,0), dark, false)
+    right_leg = _make_limb_pivot(Vector3(0.25,0.62,0), dark, false)
+    # Tail gives Mimo and Foxy a recognizable silhouette.
+    var tail := _add_sphere(character_root, Vector3(0,0.95,0.48), Vector3(0.25,0.28,0.62), dark)
+    if selected_character == 1:
+        tail.scale = Vector3(0.62,0.62,0.72)
+    elif selected_character == 2:
+        tail.visible = false
+    if selected_character == 0:
+        _add_sphere(character_root, Vector3(0,1.35,0.45), Vector3(0.32,0.38,0.28), cream)
+
+func _make_limb_pivot(p: Vector3, color: Color, arm: bool) -> Node3D:
+    var pivot := Node3D.new()
+    pivot.position = p
+    character_root.add_child(pivot)
+    var limb := _add_sphere(pivot, Vector3(0, -0.36, 0), Vector3(0.25,0.82,0.27), color)
+    if arm:
+        _add_sphere(pivot, Vector3(0,-0.70,-0.02), Vector3(0.30,0.25,0.30), color.lightened(0.08))
+    else:
+        _add_sphere(pivot, Vector3(0,-0.72,-0.12), Vector3(0.38,0.18,0.48), Color(0.20,0.13,0.10))
+    return pivot
+
+func _create_camera() -> void:
+    camera = Camera3D.new()
     camera.current = true
-    player.add_child(camera)
+    camera.fov = 70
+    add_child(camera)
+    _update_camera(1.0)
 
-func _ball(parent: Node3D, p: Vector3, size: Vector3, c: Color) -> void:
-    var n := MeshInstance3D.new()
-    var s := SphereMesh.new()
-    n.mesh = s
-    n.position = p
-    n.scale = size * 2.0
-    n.material_override = _mat(c)
-    parent.add_child(n)
+func _update_camera(delta: float) -> void:
+    if not is_instance_valid(player):
+        return
+    var target := player.global_position + Vector3(0,1.25,0)
+    var desired := target + Vector3(3.6,3.1,7.2)
+    camera.global_position = camera.global_position.lerp(desired, clamp(delta * 4.0, 0.0, 1.0))
+    camera.look_at(target, Vector3.UP)
 
-func _ui() -> void:
+func _create_ui() -> void:
     var layer := CanvasLayer.new()
     add_child(layer)
+    hud = Control.new()
+    hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    layer.add_child(hud)
     score_text = Label.new()
-    score_text.position = Vector2(18,12)
+    score_text.position = Vector2(22,12)
     score_text.add_theme_font_size_override("font_size",26)
-    layer.add_child(score_text)
-    var title := Label.new()
-    title.text = "MAGIC JUNGLE ADVENTURE"
-    title.position = Vector2(0,12)
-    title.size = Vector2(960,40)
-    title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    title.add_theme_font_size_override("font_size",24)
-    layer.add_child(title)
+    score_text.add_theme_color_override("font_color", Color(1.0,0.9,0.35))
+    hud.add_child(score_text)
     message = Label.new()
-    message.text = "HELP FOXY COLLECT THE MAGIC!"
-    message.position = Vector2(0,52)
-    message.size = Vector2(960,35)
+    message.position = Vector2(250,48)
+    message.size = Vector2(460,34)
     message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    layer.add_child(message)
-    _button(layer,"LEFT",Vector2(18,410),Vector2(-1,0))
-    _button(layer,"RIGHT",Vector2(125,410),Vector2(1,0))
-    _button(layer,"FORWARD",Vector2(72,340),Vector2(0,1))
-    _button(layer,"BACK",Vector2(72,480),Vector2(0,-1))
-    var jb := Button.new()
-    jb.text = "JUMP"
-    jb.position = Vector2(790,410)
-    jb.size = Vector2(130,90)
-    jb.button_down.connect(func(): jump = true)
-    layer.add_child(jb)
-    score_text.text = "★ 000"
+    message.add_theme_font_size_override("font_size",20)
+    message.add_theme_color_override("font_color", Color.WHITE)
+    hud.add_child(message)
+    _make_control_button("◀", Vector2(24,410), Vector2(92,78), Vector2(-1,0))
+    _make_control_button("▶", Vector2(218,410), Vector2(92,78), Vector2(1,0))
+    _make_control_button("▲", Vector2(121,326), Vector2(92,78), Vector2(0,1))
+    _make_control_button("▼", Vector2(121,494), Vector2(92,42), Vector2(0,-1))
+    var jump_btn := _make_ui_button("JUMP", Vector2(812,405), Vector2(126,92))
+    jump_btn.button_down.connect(func(): jump_requested = true)
+    var pause_btn := _make_ui_button("Ⅱ", Vector2(870,14), Vector2(70,58))
+    pause_btn.pressed.connect(_show_pause_menu)
+    hud.visible = false
+    menu_panel = Panel.new()
+    menu_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+    menu_panel.position = Vector2(-260,-220)
+    menu_panel.size = Vector2(520,440)
+    menu_panel.add_theme_stylebox_override("panel", _panel_style())
+    layer.add_child(menu_panel)
 
-func _button(layer: Node, title: String, p: Vector2, axis: Vector2) -> void:
+func _panel_style() -> StyleBoxFlat:
+    var style := StyleBoxFlat.new()
+    style.bg_color = Color(0.035,0.12,0.10,0.96)
+    style.border_color = Color(0.20,0.85,0.68)
+    style.set_border_width_all(3)
+    style.set_corner_radius_all(22)
+    style.content_margin_left = 22
+    style.content_margin_right = 22
+    style.content_margin_top = 18
+    style.content_margin_bottom = 18
+    return style
+
+func _make_ui_button(text_value: String, p: Vector2, s: Vector2) -> Button:
     var b := Button.new()
-    b.text = title
+    b.text = text_value
     b.position = p
-    b.size = Vector2(100,62)
-    b.button_down.connect(func(): move = axis)
-    b.button_up.connect(func(): move = Vector2.ZERO)
-    layer.add_child(b)
+    b.size = s
+    b.add_theme_font_size_override("font_size",22)
+    b.add_theme_color_override("font_color", Color.WHITE)
+    b.add_theme_stylebox_override("normal", _button_style(Color(0.05,0.48,0.39)))
+    b.add_theme_stylebox_override("hover", _button_style(Color(0.08,0.65,0.51)))
+    b.add_theme_stylebox_override("pressed", _button_style(Color(0.03,0.30,0.28)))
+    hud.add_child(b)
+    return b
+
+func _button_style(c: Color) -> StyleBoxFlat:
+    var s := StyleBoxFlat.new()
+    s.bg_color = c
+    s.set_corner_radius_all(16)
+    s.set_border_width_all(2)
+    s.border_color = Color(0.45,0.95,0.80)
+    return s
+
+func _make_control_button(label: String, p: Vector2, size_value: Vector2, axis: Vector2) -> void:
+    var b := _make_ui_button(label, p, size_value)
+    b.button_down.connect(func(): move_axis = axis)
+    b.button_up.connect(func(): move_axis = Vector2.ZERO)
+
+func _clear_menu() -> void:
+    for child in menu_panel.get_children():
+        child.queue_free()
+
+func _menu_label(text_value: String, y: float, font_size := 24) -> void:
+    var l := Label.new()
+    l.text = text_value
+    l.position = Vector2(20,y)
+    l.size = Vector2(460,38)
+    l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    l.add_theme_font_size_override("font_size",font_size)
+    l.add_theme_color_override("font_color",Color(0.75,1.0,0.88))
+    menu_panel.add_child(l)
+
+func _menu_button(text_value: String, y: float, callback: Callable) -> void:
+    var b := Button.new()
+    b.text = text_value
+    b.position = Vector2(70,y)
+    b.size = Vector2(380,48)
+    b.add_theme_font_size_override("font_size",19)
+    b.add_theme_stylebox_override("normal",_button_style(Color(0.05,0.48,0.39)))
+    b.add_theme_stylebox_override("hover",_button_style(Color(0.08,0.65,0.51)))
+    b.pressed.connect(callback)
+    menu_panel.add_child(b)
+
+func _show_main_menu() -> void:
+    get_tree().paused = false
+    game_started = false
+    hud.visible = false
+    menu_panel.visible = true
+    _clear_menu()
+    _menu_label("MAGIC JUNGLE ADVENTURE",12,27)
+    _menu_label("Choose your hero",58,18)
+    _menu_button("MIMO - MONKEY",96,Callable(self,"_choose_character").bind(0))
+    _menu_button("FOXY - FOX",148,Callable(self,"_choose_character").bind(1))
+    _menu_button("BOBO - BEAR",200,Callable(self,"_choose_character").bind(2))
+    _menu_label("Choose your world",252,18)
+    _menu_button("MAGIC FOREST",286,Callable(self,"_choose_level").bind(0))
+    _menu_button("CRYSTAL VALLEY",338,Callable(self,"_choose_level").bind(1))
+    _menu_button("SUNSET JUNGLE",390,Callable(self,"_choose_level").bind(2))
+    _menu_button("START ADVENTURE",442,Callable(self,"_start_game"))
+
+func _show_pause_menu() -> void:
+    if not game_started:
+        return
+    get_tree().paused = true
+    menu_panel.visible = true
+    _clear_menu()
+    _menu_label("PAUSED",35,30)
+    _menu_button("RESUME",115,Callable(self,"_resume_game"))
+    _menu_button("RESTART LEVEL",180,Callable(self,"_restart_level"))
+    _menu_button("MAIN MENU",245,Callable(self,"_show_main_menu"))
+
+func _choose_character(index: int) -> void:
+    selected_character = index
+    _build_character_model()
+
+func _choose_level(index: int) -> void:
+    selected_level = index
+    message.text = "Selected: " + level_names[index]
+
+func _start_game() -> void:
+    get_tree().paused = false
+    player.position = Vector3(0,0.1,start_z)
+    player.velocity = Vector3.ZERO
+    score = 0
+    score_text.text = "★ 000"
+    message.text = "Collect coins and glowing crystals. Reach the golden gate!"
+    game_started = true
+    menu_panel.visible = false
+    hud.visible = true
+
+func _resume_game() -> void:
+    get_tree().paused = false
+    menu_panel.visible = false
+    game_started = true
+
+func _restart_level() -> void:
+    get_tree().paused = false
+    _start_game()
 
 func _collect(body: Node3D, item: Area3D) -> void:
     if body != player:
@@ -181,16 +445,40 @@ func _collect(body: Node3D, item: Area3D) -> void:
     item.queue_free()
 
 func _physics_process(delta: float) -> void:
-    var axis := move
+    if not game_started or get_tree().paused:
+        return
+    var axis := move_axis
     if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A): axis.x = -1
     if Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D): axis.x = 1
     if Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_W): axis.y = 1
     if Input.is_key_pressed(KEY_DOWN) or Input.is_key_pressed(KEY_S): axis.y = -1
-    player.velocity.x = axis.x * 6.5
-    player.velocity.z = -axis.y * 6.5
+    if axis.length() > 1.0:
+        axis = axis.normalized()
+    player.velocity.x = axis.x * 7.0
+    player.velocity.z = -axis.y * 7.0
     if not player.is_on_floor():
-        player.velocity.y -= 21.0 * delta
-    elif jump or Input.is_key_pressed(KEY_SPACE):
-        player.velocity.y = 8.0
-    jump = false
+        player.velocity.y -= 22.0 * delta
+    elif jump_requested or Input.is_key_pressed(KEY_SPACE):
+        player.velocity.y = 8.5
+    jump_requested = false
     player.move_and_slide()
+    # Hard safety limits: the hero can never fall outside the playable world.
+    player.position.x = clamp(player.position.x, -11.8, 11.8)
+    player.position.z = clamp(player.position.z, end_z - 2.0, start_z + 1.0)
+    if player.position.y < -2.0:
+        player.position.y = 0.15
+        player.velocity = Vector3.ZERO
+        message.text = "SAFE RETURN!"
+    if axis.length() > 0.1:
+        player.rotation.y = lerp_angle(player.rotation.y, atan2(axis.x, -axis.y), delta * 8.0)
+    anim_time += delta * (8.0 if axis.length() > 0.1 else 2.0)
+    if is_instance_valid(left_arm):
+        left_arm.rotation.x = sin(anim_time) * 0.55 * min(axis.length(),1.0)
+        right_arm.rotation.x = -sin(anim_time) * 0.55 * min(axis.length(),1.0)
+        left_leg.rotation.x = -sin(anim_time) * 0.45 * min(axis.length(),1.0)
+        right_leg.rotation.x = sin(anim_time) * 0.45 * min(axis.length(),1.0)
+    _update_camera(delta)
+    if player.position.z <= end_z + 1.0:
+        message.text = "LEVEL COMPLETE! Choose another world from the menu."
+        game_started = false
+        _show_pause_menu()
