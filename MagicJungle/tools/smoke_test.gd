@@ -44,7 +44,7 @@ func _run_smoke_test() -> void:
         quit(1)
         return
     game.call("_show_pause_menu")
-    if not get_root().paused or not menu.visible:
+    if not paused or not menu.visible:
         printerr("SMOKE TEST FAILED: pause-menu transition is invalid")
         quit(1)
         return
