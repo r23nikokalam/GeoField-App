@@ -458,9 +458,9 @@ func _make_limb_pivot(p: Vector3, color: Color, arm: bool) -> Node3D:
 
 func _create_camera() -> void:
     camera = Camera3D.new()
-    camera.current = true
     camera.fov = 62
     add_child(camera)
+    camera.make_current()
     _update_camera(1.0)
 
 func _update_camera(delta: float) -> void:
