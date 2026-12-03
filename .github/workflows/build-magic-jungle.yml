@@ -21,9 +21,9 @@ jobs:
         run: |
           set -euxo pipefail
           mkdir -p MagicJungle/Assets/Characters
-          curl -fL "https://raw.githubusercontent.com/g0ddest/renethack/9bde1b91693183640c6c5fecf904df451240a2c8/client/godot/art/ccby/polypizza/Baboon.glb" -o MagicJungle/Assets/Characters/Mimo_Baboon.glb
-          curl -fL "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/722c39e964360beff2728a8ee4d103e2d11d457c/public/glb/animals_pack/Fox.glb" -o MagicJungle/Assets/Characters/Foxy_Fox.glb
-          curl -fL "https://raw.githubusercontent.com/g0ddest/renethack/9bde1b91693183640c6c5fecf904df451240a2c8/client/godot/art/ccby/polypizza/Bear.glb" -o MagicJungle/Assets/Characters/Bobo_Bear.glb
+          wget -q "https://raw.githubusercontent.com/g0ddest/renethack/9bde1b91693183640c6c5fecf904df451240a2c8/client/godot/art/ccby/polypizza/Baboon.glb" -O MagicJungle/Assets/Characters/Mimo_Baboon.glb
+          wget -q "https://raw.githubusercontent.com/trebeljahr/quaternius-showcase/722c39e964360beff2728a8ee4d103e2d11d457c/public/glb/animals_pack/Fox.glb" -O MagicJungle/Assets/Characters/Foxy_Fox.glb
+          wget -q "https://raw.githubusercontent.com/g0ddest/renethack/9bde1b91693183640c6c5fecf904df451240a2c8/client/godot/art/ccby/polypizza/Bear.glb" -O MagicJungle/Assets/Characters/Bobo_Bear.glb
           test -s MagicJungle/Assets/Characters/Mimo_Baboon.glb
           test -s MagicJungle/Assets/Characters/Foxy_Fox.glb
           test -s MagicJungle/Assets/Characters/Bobo_Bear.glb
