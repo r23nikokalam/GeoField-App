@@ -484,7 +484,8 @@ func _create_ui() -> void:
     score_text.add_theme_color_override("font_color", Color(1.0,0.9,0.35))
     hud.add_child(score_text)
     message = Label.new()
-    message.position = Vector2(250,52)
+    message.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+    message.position = Vector2(-230,52)
     message.size = Vector2(460,34)
     message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
     message.add_theme_font_size_override("font_size",23)
@@ -494,9 +495,13 @@ func _create_ui() -> void:
     _make_control_button("▶", Vector2(204,414), Vector2(82,76), Vector2(1,0))
     _make_control_button("▲", Vector2(116,330), Vector2(82,76), Vector2(0,1))
     _make_control_button("▼", Vector2(116,498), Vector2(82,38), Vector2(0,-1))
-    var jump_btn := _make_ui_button("JUMP", Vector2(804,414), Vector2(132,92))
+    var jump_btn := _make_ui_button("JUMP", Vector2.ZERO, Vector2(132,92))
+    jump_btn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
+    jump_btn.position = Vector2(-156,-126)
     jump_btn.button_down.connect(func(): jump_requested = true)
-    var pause_btn := _make_ui_button("Ⅱ", Vector2(870,14), Vector2(70,58))
+    var pause_btn := _make_ui_button("Ⅱ", Vector2.ZERO, Vector2(70,58))
+    pause_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+    pause_btn.position = Vector2(-90,14)
     pause_btn.pressed.connect(_show_pause_menu)
     hud.visible = false
     menu_panel = Panel.new()
@@ -666,12 +671,15 @@ func _physics_process(delta: float) -> void:
     jump_requested = false
     player.move_and_slide()
     if player.get_slide_collision_count() > 0 and hit_cooldown <= 0.0:
-        var collision := player.get_slide_collision(0)
-        if collision.get_collider() is StaticBody3D:
-            message.text = "BLOCKED! Find a way around."
-            _play_sfx(1)
-            hit_event = true
-            hit_cooldown = 0.55
+        for collision_index in range(player.get_slide_collision_count()):
+            var collision := player.get_slide_collision(collision_index)
+            # Ignore floor contacts; only near-horizontal collision normals indicate a wall/obstacle.
+            if collision.get_collider() is StaticBody3D and absf(collision.get_normal().y) < 0.65:
+                message.text = "BLOCKED! Find a way around."
+                _play_sfx(1)
+                hit_event = true
+                hit_cooldown = 0.55
+                break
     hit_cooldown = maxf(0.0, hit_cooldown - delta)
     # Hard safety limits: the hero can never fall outside the playable world.
     player.position.x = clamp(player.position.x, -11.8, 11.8)
@@ -694,23 +702,24 @@ func _physics_process(delta: float) -> void:
         if is_instance_valid(tail_pivot):
             tail_pivot.rotation.x = sin(anim_time*0.7)*0.20
             tail_pivot.rotation.y = cos(anim_time*0.8)*0.16
-        if minf(axis.length(),1.0) > 0.1:
-            step_clock += delta
-            if step_clock >= 0.34:
-                _play_sfx(0)
-                step_clock = 0.0
-    else:
-        step_clock = 0.0
     if is_instance_valid(rigged_character):
         if hit_event:
             _set_rigged_animation("hit")
-        elif did_jump:
+        elif not player.is_on_floor():
             _set_rigged_animation("jump")
         elif axis.length() > 0.1:
             _set_rigged_animation("walk")
         else:
             _set_rigged_animation("idle")
         character_root.position.y = absf(sin(anim_time * 2.0)) * 0.035 * minf(axis.length(), 1.0)
+    # Footstep audio must also work with the imported, rigged animal models.
+    if axis.length() > 0.1 and player.is_on_floor():
+        step_clock += delta
+        if step_clock >= 0.38:
+            _play_sfx(0)
+            step_clock = 0.0
+    else:
+        step_clock = 0.0
     _update_camera(delta)
     if player.position.z <= end_z + 1.0:
         best_score = max(best_score, score)
