@@ -474,40 +474,69 @@ func _update_camera(delta: float) -> void:
 func _create_ui() -> void:
     _setup_audio()
     var layer := CanvasLayer.new()
+    layer.layer = 10
     add_child(layer)
     hud = Control.new()
+    hud.name = "GameplayHUD"
     hud.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    hud.mouse_filter = Control.MOUSE_FILTER_PASS
+    hud.process_mode = Node.PROCESS_MODE_ALWAYS
     layer.add_child(hud)
+
     score_text = Label.new()
-    score_text.position = Vector2(24,16)
-    score_text.add_theme_font_size_override("font_size",32)
-    score_text.add_theme_color_override("font_color", Color(1.0,0.9,0.35))
+    score_text.name = "Score"
+    score_text.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+    score_text.position = Vector2(24, 16)
+    score_text.size = Vector2(240, 52)
+    score_text.add_theme_font_size_override("font_size", 32)
+    score_text.add_theme_color_override("font_color", Color(1.0, 0.9, 0.35))
     hud.add_child(score_text)
+
     message = Label.new()
+    message.name = "GameMessage"
     message.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-    message.position = Vector2(-230,52)
-    message.size = Vector2(460,34)
+    message.position = Vector2(-260, 58)
+    message.size = Vector2(520, 48)
     message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-    message.add_theme_font_size_override("font_size",23)
+    message.add_theme_font_size_override("font_size", 22)
     message.add_theme_color_override("font_color", Color.WHITE)
+    message.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+    message.add_theme_constant_override("shadow_offset_x", 2)
+    message.add_theme_constant_override("shadow_offset_y", 2)
     hud.add_child(message)
-    _make_control_button("◀", Vector2(28,414), Vector2(82,76), Vector2(-1,0))
-    _make_control_button("▶", Vector2(204,414), Vector2(82,76), Vector2(1,0))
-    _make_control_button("▲", Vector2(116,330), Vector2(82,76), Vector2(0,1))
-    _make_control_button("▼", Vector2(116,498), Vector2(82,38), Vector2(0,-1))
-    var jump_btn := _make_ui_button("JUMP", Vector2.ZERO, Vector2(132,92))
+
+    # A dedicated bottom-left pad keeps all movement controls inside the safe screen area.
+    var pad := Control.new()
+    pad.name = "MovementPad"
+    pad.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+    pad.offset_left = 22
+    pad.offset_top = -204
+    pad.offset_right = 286
+    pad.offset_bottom = -18
+    hud.add_child(pad)
+    _make_pad_button(pad, "LEFT", "◀", Vector2(0, 92), Vector2(78, 78), Vector2(-1, 0))
+    _make_pad_button(pad, "RIGHT", "▶", Vector2(184, 92), Vector2(78, 78), Vector2(1, 0))
+    _make_pad_button(pad, "FORWARD", "▲", Vector2(92, 0), Vector2(78, 78), Vector2(0, 1))
+    _make_pad_button(pad, "BACK", "▼", Vector2(92, 104), Vector2(78, 78), Vector2(0, -1))
+
+    var jump_btn := _make_ui_button("JUMP", Vector2.ZERO, Vector2(132, 86))
+    jump_btn.name = "JumpButton"
     jump_btn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-    jump_btn.position = Vector2(-156,-126)
+    jump_btn.position = Vector2(-164, -24)
     jump_btn.button_down.connect(func(): jump_requested = true)
-    var pause_btn := _make_ui_button("Ⅱ", Vector2.ZERO, Vector2(70,58))
+
+    var pause_btn := _make_ui_button("Ⅱ", Vector2.ZERO, Vector2(72, 60))
+    pause_btn.name = "PauseButton"
     pause_btn.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-    pause_btn.position = Vector2(-90,14)
+    pause_btn.position = Vector2(-92, 18)
     pause_btn.pressed.connect(_show_pause_menu)
+
     hud.visible = false
     menu_panel = Panel.new()
+    menu_panel.name = "MenuPanel"
     menu_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-    menu_panel.position = Vector2(-260,-260)
-    menu_panel.size = Vector2(520,520)
+    menu_panel.position = Vector2(-260, -260)
+    menu_panel.size = Vector2(520, 520)
     menu_panel.process_mode = Node.PROCESS_MODE_ALWAYS
     menu_panel.add_theme_stylebox_override("panel", _panel_style())
     layer.add_child(menu_panel)
@@ -545,12 +574,25 @@ func _button_style(c: Color) -> StyleBoxFlat:
     s.border_color = Color(0.45,0.95,0.80)
     return s
 
-func _make_control_button(label: String, p: Vector2, size_value: Vector2, axis: Vector2) -> void:
-    var b := _make_ui_button(label, p, size_value)
-    b.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-    b.position = Vector2(p.x, p.y - 540.0)
+func _make_pad_button(parent: Control, node_name: String, label: String, p: Vector2, size_value: Vector2, axis: Vector2) -> void:
+    var b := Button.new()
+    b.name = node_name
+    b.text = label
+    b.position = p
+    b.size = size_value
+    b.focus_mode = Control.FOCUS_NONE
+    b.add_theme_font_size_override("font_size", 30)
+    b.add_theme_color_override("font_color", Color.WHITE)
+    b.add_theme_stylebox_override("normal", _button_style(Color(0.05, 0.42, 0.37, 0.88)))
+    b.add_theme_stylebox_override("hover", _button_style(Color(0.08, 0.62, 0.50, 0.96)))
+    b.add_theme_stylebox_override("pressed", _button_style(Color(0.03, 0.28, 0.26, 0.98)))
+    parent.add_child(b)
     b.button_down.connect(func(): move_axis = axis)
     b.button_up.connect(func(): move_axis = Vector2.ZERO)
+    b.mouse_exited.connect(func():
+        if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+            move_axis = Vector2.ZERO
+    )
 
 func _clear_menu() -> void:
     for child in menu_panel.get_children():
