@@ -12,14 +12,24 @@ func _initialize() -> void:
             printerr("ASSET CHECK FAILED: cannot load ", path)
             quit(1)
             return
-        var root: Node = packed.instantiate()
-        var player_count: int = _count_animation_players(root)
-        print("ASSET CHECK: ", path, " AnimationPlayer count=", player_count)
-        root.free()
+        var root_node: Node = packed.instantiate()
+        var player_count: int = 0
+        var animation_count: int = 0
+        var pending: Array[Node] = [root_node]
+        while not pending.is_empty():
+            var current_node: Node = pending.pop_back()
+            if current_node is AnimationPlayer:
+                player_count += 1
+                var animation_player: AnimationPlayer = current_node as AnimationPlayer
+                var names: PackedStringArray = animation_player.get_animation_list()
+                animation_count += names.size()
+                print("ASSET CHECK: ", path, " animations=", names)
+            for child in current_node.get_children():
+                pending.append(child as Node)
+        print("ASSET CHECK: ", path, " AnimationPlayer count=", player_count, " animation count=", animation_count)
+        root_node.free()
+        if player_count == 0 or animation_count == 0:
+            printerr("ASSET CHECK FAILED: no usable animations in ", path)
+            quit(1)
+            return
     quit(0)
-
-func _count_animation_players(node: Node) -> int:
-    var count: int = 1 if node is AnimationPlayer else 0
-    for child in node.get_children():
-        count += _count_animation_players(child as Node)
-    return count
