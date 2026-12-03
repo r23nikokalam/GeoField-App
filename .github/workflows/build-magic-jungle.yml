@@ -37,7 +37,7 @@ jobs:
           set -euxo pipefail
           export JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
           export ANDROID_HOME=/usr/lib/android-sdk
-          mkdir -p "$HOME/.config/godot" build
+          mkdir -p "$HOME/.config/godot" MagicJungle/build
           cat > "$HOME/.config/godot/editor_settings-4.tres" <<EOF
           [gd_resource type="EditorSettings" format=3]
 
@@ -47,7 +47,7 @@ jobs:
           EOF
           godot --headless --path MagicJungle --editor --quit --verbose
           godot --headless --path MagicJungle --export-debug "Android" build/MagicJungle.apk --verbose
-          test -s build/MagicJungle.apk
+          test -s MagicJungle/build/MagicJungle.apk
       - uses: actions/upload-artifact@v4
         with:
           name: MagicJungle-Android-APK
