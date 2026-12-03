@@ -283,7 +283,7 @@ func _update_camera(delta: float) -> void:
     if not is_instance_valid(player):
         return
     var target := player.global_position + Vector3(0,1.25,0)
-    var desired := target + Vector3(3.6,3.1,7.2)
+    var desired := target + Vector3(4.2,3.2,-7.0)
     camera.global_position = camera.global_position.lerp(desired, clamp(delta * 4.0, 0.0, 1.0))
     camera.look_at(target, Vector3.UP)
 
@@ -480,7 +480,7 @@ func _physics_process(delta: float) -> void:
         player.velocity = Vector3.ZERO
         message.text = "SAFE RETURN!"
     if axis.length() > 0.1:
-        player.rotation.y = lerp_angle(player.rotation.y, atan2(axis.x, -axis.y), delta * 8.0)
+        player.rotation.y = lerp_angle(player.rotation.y, atan2(axis.x, axis.y), delta * 8.0)
     anim_time += delta * (8.0 if axis.length() > 0.1 else 2.0)
     if is_instance_valid(left_arm):
         left_arm.rotation.x = sin(anim_time) * 0.55 * min(axis.length(),1.0)
