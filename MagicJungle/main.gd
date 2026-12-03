@@ -23,6 +23,8 @@ var left_arm: Node3D
 var right_arm: Node3D
 var left_leg: Node3D
 var right_leg: Node3D
+var ground_surface: MeshInstance3D
+var path_surface: MeshInstance3D
 var character_root: Node3D
 var anim_time := 0.0
 var start_z := 5.0
@@ -90,9 +92,11 @@ func _add_box(parent: Node3D, p: Vector3, size: Vector3, material: Material, col
 
 func _build_level() -> void:
     var ground_color: Color = level_ground[selected_level]
-    _add_box(self, Vector3(0, -0.55, -64), Vector3(30, 1.1, 155), _mat(ground_color), true)
+    var ground_node := _add_box(self, Vector3(0, -0.55, -64), Vector3(30, 1.1, 155), _mat(ground_color), true)
+    ground_surface = ground_node.get_child(0) as MeshInstance3D
     # A clearly visible winding path guides the player through the level.
-    _add_box(self, Vector3(0, 0.015, -64), Vector3(8.5, 0.04, 150), _mat(Color(0.64, 0.55, 0.34)), false)
+    var path_node := _add_box(self, Vector3(0, 0.015, -64), Vector3(8.5, 0.04, 150), _mat(Color(0.64, 0.55, 0.34)), false)
+    path_surface = path_node.get_child(0) as MeshInstance3D
     # Soft boundary rails prevent accidental falls without blocking the view.
     for side in [-1.0, 1.0]:
         _add_box(self, Vector3(side * 13.5, 0.45, -64), Vector3(0.45, 1.8, 150), _mat(Color(0.20, 0.32, 0.18)), true)
@@ -312,8 +316,9 @@ func _create_ui() -> void:
     hud.visible = false
     menu_panel = Panel.new()
     menu_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-    menu_panel.position = Vector2(-260,-220)
-    menu_panel.size = Vector2(520,440)
+    menu_panel.position = Vector2(-260,-260)
+    menu_panel.size = Vector2(520,520)
+    menu_panel.process_mode = Node.PROCESS_MODE_ALWAYS
     menu_panel.add_theme_stylebox_override("panel", _panel_style())
     layer.add_child(menu_panel)
 
@@ -414,7 +419,12 @@ func _choose_character(index: int) -> void:
 
 func _choose_level(index: int) -> void:
     selected_level = index
-    message.text = "Selected: " + level_names[index]
+    if is_instance_valid(ground_surface):
+        ground_surface.material_override = _mat(level_ground[index])
+    if is_instance_valid(path_surface):
+        var path_colors := [Color(0.64,0.55,0.34), Color(0.48,0.67,0.72), Color(0.78,0.54,0.30)]
+        path_surface.material_override = _mat(path_colors[index])
+    message.text = "Selected world: " + level_names[index]
 
 func _start_game() -> void:
     get_tree().paused = false
