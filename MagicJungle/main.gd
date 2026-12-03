@@ -325,8 +325,8 @@ func _build_rigged_character() -> bool:
     var bounds_data := _measure_character_bounds(instance, instance)
     if bounds_data["found"]:
         var bounds: AABB = bounds_data["bounds"]
-        var target_height := [1.62, 1.48, 1.68][selected_character]
-        var factor := target_height / maxf(bounds.size.y, 0.001)
+        var target_height: float = [1.62, 1.48, 1.68][selected_character]
+        var factor: float = target_height / maxf(bounds.size.y, 0.001)
         instance.scale = Vector3.ONE * factor
         instance.position.y = -bounds.position.y * factor
     rigged_animation_player = _find_animation_player(instance)
@@ -342,7 +342,7 @@ func _measure_character_bounds(node: Node, model_root: Node3D) -> Dictionary:
     if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
         var mesh_node := node as MeshInstance3D
         var relative := model_root.global_transform.affine_inverse() * mesh_node.global_transform
-        var part_bounds := mesh_node.get_aabb().transformed(relative)
+        var part_bounds: AABB = relative * mesh_node.get_aabb()
         combined = part_bounds if not found else combined.merge(part_bounds)
         found = true
     for child in node.get_children():
