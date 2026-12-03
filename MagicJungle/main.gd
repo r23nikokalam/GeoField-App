@@ -522,7 +522,7 @@ func _create_ui() -> void:
     var jump_btn := _make_ui_button("JUMP", Vector2.ZERO, Vector2(132, 86))
     jump_btn.name = "JumpButton"
     jump_btn.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-    jump_btn.position = Vector2(-164, -24)
+    jump_btn.position = Vector2(-164, -110)
     jump_btn.button_down.connect(func(): jump_requested = true)
 
     var pause_btn := _make_ui_button("Ⅱ", Vector2.ZERO, Vector2(72, 60))
