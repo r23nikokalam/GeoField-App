@@ -15,7 +15,7 @@ func _initialize() -> void:
         var pending: Array[Node] = [root]
         var players := 0
         while not pending.is_empty():
-            var node := pending.pop_back()
+            var node: Node = pending.pop_back() as Node
             if node is AnimationPlayer:
                 players += 1
                 var player := node as AnimationPlayer
