@@ -391,7 +391,7 @@ func _set_rigged_animation(kind: String) -> void:
         current_rigged_animation = chosen
         rigged_animation_player.play(chosen)
 
-func _build_procedural_character() -> void
+func _build_procedural_character() -> void:
     var base: Color = character_colors[selected_character]
     var cream := Color(1.0,0.82,0.62)
     var dark := base.darkened(0.32)
