@@ -1,0 +1,5 @@
+Magic Jungle Adventure Android prototype
+Hero: Foxy
+Friends planned: Bunny, Bamboo and Mimo
+Target: Android phones
+Renderer: Godot GL Compatibility
