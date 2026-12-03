@@ -638,10 +638,10 @@ func _restart_level() -> void:
 func _collect(body: Node3D, item: Area3D) -> void:
     if body != player:
         return
-    score += 5 if item.get_meta("magic") else 1
+    score += 25 if item.get_meta("magic") else 10
     score_text.text = "★ %03d" % score
     _play_sfx(2)
-    message.text = "MAGIC CRYSTAL! +5" if item.get_meta("magic") else "GREAT! +1"
+    message.text = "MAGIC CRYSTAL! +25" if item.get_meta("magic") else "GREAT! +10"
     item.queue_free()
 
 func _physics_process(delta: float) -> void:
