@@ -440,6 +440,8 @@ func _button_style(c: Color) -> StyleBoxFlat:
 
 func _make_control_button(label: String, p: Vector2, size_value: Vector2, axis: Vector2) -> void:
     var b := _make_ui_button(label, p, size_value)
+    b.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+    b.position = Vector2(p.x, p.y - 540.0)
     b.button_down.connect(func(): move_axis = axis)
     b.button_up.connect(func(): move_axis = Vector2.ZERO)
 
