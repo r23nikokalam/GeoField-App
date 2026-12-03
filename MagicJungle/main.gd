@@ -35,6 +35,9 @@ var world_environment: WorldEnvironment
 var body_mesh: Node3D
 var tail_pivot: Node3D
 var audio_players: Array[AudioStreamPlayer] = []
+var rigged_character: Node3D
+var rigged_animation_player: AnimationPlayer
+var current_rigged_animation := ""
 var step_clock := 0.0
 var hit_cooldown := 0.0
 
@@ -290,6 +293,105 @@ func _add_sphere(parent: Node3D, p: Vector3, scale_value: Vector3, color: Color)
 func _build_character_model() -> void:
     for child in character_root.get_children():
         child.queue_free()
+    left_arm = null
+    right_arm = null
+    left_leg = null
+    right_leg = null
+    body_mesh = null
+    tail_pivot = null
+    rigged_character = null
+    rigged_animation_player = null
+    current_rigged_animation = ""
+    if _build_rigged_character():
+        return
+    _build_procedural_character()
+
+func _build_rigged_character() -> bool:
+    var model_paths := [
+        "res://Assets/Characters/Mimo_Baboon.glb",
+        "res://Assets/Characters/Foxy_Fox.glb",
+        "res://Assets/Characters/Bobo_Bear.glb"
+    ]
+    var packed := load(model_paths[selected_character]) as PackedScene
+    if packed == null:
+        push_warning("Rigged character asset missing; using procedural fallback.")
+        return false
+    var instance := packed.instantiate() as Node3D
+    if instance == null:
+        push_warning("Character asset root is not Node3D; using procedural fallback.")
+        return false
+    character_root.add_child(instance)
+    rigged_character = instance
+    var bounds_data := _measure_character_bounds(instance, instance)
+    if bounds_data["found"]:
+        var bounds: AABB = bounds_data["bounds"]
+        var target_height := [1.62, 1.48, 1.68][selected_character]
+        var factor := target_height / maxf(bounds.size.y, 0.001)
+        instance.scale = Vector3.ONE * factor
+        instance.position.y = -bounds.position.y * factor
+    rigged_animation_player = _find_animation_player(instance)
+    if rigged_animation_player == null:
+        push_warning("No AnimationPlayer found in character asset.")
+    else:
+        _set_rigged_animation("idle")
+    return true
+
+func _measure_character_bounds(node: Node, model_root: Node3D) -> Dictionary:
+    var found := false
+    var combined := AABB()
+    if node is MeshInstance3D and (node as MeshInstance3D).mesh != null:
+        var mesh_node := node as MeshInstance3D
+        var relative := model_root.global_transform.affine_inverse() * mesh_node.global_transform
+        var part_bounds := mesh_node.get_aabb().transformed(relative)
+        combined = part_bounds if not found else combined.merge(part_bounds)
+        found = true
+    for child in node.get_children():
+        var child_data := _measure_character_bounds(child, model_root)
+        if child_data["found"]:
+            var child_bounds: AABB = child_data["bounds"]
+            combined = child_bounds if not found else combined.merge(child_bounds)
+            found = true
+    return {"found": found, "bounds": combined}
+
+func _find_animation_player(node: Node) -> AnimationPlayer:
+    if node is AnimationPlayer:
+        return node as AnimationPlayer
+    for child in node.get_children():
+        var found_player := _find_animation_player(child)
+        if found_player != null:
+            return found_player
+    return null
+
+func _set_rigged_animation(kind: String) -> void:
+    if not is_instance_valid(rigged_animation_player):
+        return
+    var keywords: Array[String] = []
+    match kind:
+        "idle":
+            keywords = ["idle"]
+        "walk":
+            keywords = ["walk", "run", "gallop"]
+        "jump":
+            keywords = ["jump", "gallop"]
+        "hit":
+            keywords = ["hit", "attack"]
+        _:
+            keywords = ["idle"]
+    var chosen := ""
+    for keyword in keywords:
+        for animation_name in rigged_animation_player.get_animation_list():
+            if animation_name.to_lower().contains(keyword):
+                chosen = animation_name
+                break
+        if not chosen.is_empty():
+            break
+    if chosen.is_empty():
+        return
+    if current_rigged_animation != chosen:
+        current_rigged_animation = chosen
+        rigged_animation_player.play(chosen)
+
+func _build_procedural_character() -> void
     var base: Color = character_colors[selected_character]
     var cream := Color(1.0,0.82,0.62)
     var dark := base.darkened(0.32)
@@ -546,6 +648,8 @@ func _physics_process(delta: float) -> void:
     if not game_started or get_tree().paused:
         return
     var axis := move_axis
+    var did_jump := false
+    var hit_event := false
     if Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A): axis.x = -1
     if Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D): axis.x = 1
     if Input.is_key_pressed(KEY_UP) or Input.is_key_pressed(KEY_W): axis.y = 1
@@ -558,6 +662,7 @@ func _physics_process(delta: float) -> void:
         player.velocity.y -= 22.0 * delta
     elif jump_requested or Input.is_key_pressed(KEY_SPACE):
         player.velocity.y = 8.5
+        did_jump = true
     jump_requested = false
     player.move_and_slide()
     if player.get_slide_collision_count() > 0 and hit_cooldown <= 0.0:
@@ -565,6 +670,7 @@ func _physics_process(delta: float) -> void:
         if collision.get_collider() is StaticBody3D:
             message.text = "BLOCKED! Find a way around."
             _play_sfx(1)
+            hit_event = true
             hit_cooldown = 0.55
     hit_cooldown = maxf(0.0, hit_cooldown - delta)
     # Hard safety limits: the hero can never fall outside the playable world.
@@ -595,6 +701,16 @@ func _physics_process(delta: float) -> void:
                 step_clock = 0.0
     else:
         step_clock = 0.0
+    if is_instance_valid(rigged_character):
+        if hit_event:
+            _set_rigged_animation("hit")
+        elif did_jump:
+            _set_rigged_animation("jump")
+        elif axis.length() > 0.1:
+            _set_rigged_animation("walk")
+        else:
+            _set_rigged_animation("idle")
+        character_root.position.y = absf(sin(anim_time * 2.0)) * 0.035 * minf(axis.length(), 1.0)
     _update_camera(delta)
     if player.position.z <= end_z + 1.0:
         best_score = max(best_score, score)
