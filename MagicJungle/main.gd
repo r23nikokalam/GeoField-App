@@ -18,6 +18,7 @@ var level_ground := [Color(0.20, 0.48, 0.22), Color(0.20, 0.43, 0.52), Color(0.5
 var score_text: Label
 var message: Label
 var menu_panel: Panel
+var startup_splash: Control
 var hud: Control
 var left_arm: Node3D
 var right_arm: Node3D
@@ -84,7 +85,7 @@ func _ready() -> void:
     _create_player()
     _create_camera()
     _create_ui()
-    _show_main_menu()
+    _show_startup_splash()
 
 func _setup_world() -> void:
     var light := DirectionalLight3D.new()
@@ -541,6 +542,30 @@ func _create_ui() -> void:
     menu_panel.add_theme_stylebox_override("panel", _panel_style())
     layer.add_child(menu_panel)
 
+    # Short opening title card shown before the character/world selection menu.
+    var splash := ColorRect.new()
+    splash.name = "StartupSplash"
+    splash.color = Color(0.018, 0.075, 0.068, 1.0)
+    splash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    splash.mouse_filter = Control.MOUSE_FILTER_STOP
+    splash.process_mode = Node.PROCESS_MODE_ALWAYS
+    layer.add_child(splash)
+    startup_splash = splash
+
+    var names_label := Label.new()
+    names_label.name = "OpeningNames"
+    names_label.text = "Emad & Zahra"
+    names_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+    names_label.position = Vector2(-330, -55)
+    names_label.size = Vector2(660, 110)
+    names_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+    names_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+    names_label.add_theme_font_size_override("font_size", 52)
+    names_label.add_theme_color_override("font_color", Color(0.72, 1.0, 0.90))
+    names_label.add_theme_color_override("font_outline_color", Color(0.02, 0.30, 0.24))
+    names_label.add_theme_constant_override("outline_size", 5)
+    splash.add_child(names_label)
+
 func _panel_style() -> StyleBoxFlat:
     var style := StyleBoxFlat.new()
     style.bg_color = Color(0.035,0.12,0.10,0.96)
@@ -619,7 +644,20 @@ func _menu_button(text_value: String, y: float, callback: Callable) -> void:
     b.pressed.connect(callback)
     menu_panel.add_child(b)
 
+func _show_startup_splash() -> void:
+    game_started = false
+    hud.visible = false
+    menu_panel.visible = false
+    startup_splash.visible = true
+    await get_tree().create_timer(2.6).timeout
+    if not is_inside_tree():
+        return
+    startup_splash.visible = false
+    _show_main_menu()
+
 func _show_main_menu() -> void:
+    if is_instance_valid(startup_splash):
+        startup_splash.visible = false
     get_tree().paused = false
     game_started = false
     hud.visible = false
