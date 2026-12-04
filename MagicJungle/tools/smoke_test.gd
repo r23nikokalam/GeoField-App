@@ -20,9 +20,27 @@ func _run_smoke_test() -> void:
         quit(1)
         return
 
+    var splash: Control = game.get("startup_splash") as Control
+    if splash == null or not splash.visible:
+        printerr("SMOKE TEST FAILED: opening name screen is not visible on startup")
+        quit(1)
+        return
+    var names_label: Label = splash.get_node_or_null("OpeningNames") as Label
+    if names_label == null or names_label.text != "Emad & Zahra":
+        printerr("SMOKE TEST FAILED: opening screen must display Emad & Zahra")
+        quit(1)
+        return
+
     var menu: Control = game.get("menu_panel") as Control
-    if menu == null or not menu.visible:
-        printerr("SMOKE TEST FAILED: main menu is not visible on startup")
+    if menu == null or menu.visible:
+        printerr("SMOKE TEST FAILED: main menu should appear after the opening name screen")
+        quit(1)
+        return
+
+    # Move past the timed opening card so the menu-to-game flow can be tested.
+    game.call("_show_main_menu")
+    if not menu.visible or splash.visible:
+        printerr("SMOKE TEST FAILED: main menu did not replace the opening name screen")
         quit(1)
         return
 
@@ -68,5 +86,5 @@ func _run_smoke_test() -> void:
         quit(1)
         return
 
-    print("SMOKE TEST PASSED: startup menu, gameplay transition, all six touch controls, pause and resume")
+    print("SMOKE TEST PASSED: Emad & Zahra opening screen, main menu, gameplay transition, all six touch controls, pause and resume")
     quit(0)
